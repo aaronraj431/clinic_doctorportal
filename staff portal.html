@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clinic Staff & Doctor Console</title>
+<style>
+  :root { --bg: #f1f5f9; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --primary: #0f766e; --warn: #b45309; --danger: #b91c1c; --ok: #15803d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Tamil", sans-serif; background: var(--bg); color: var(--ink); }
+  .login-overlay { position: fixed; inset: 0; background: #0f172a; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+  .login-card { background: #fff; border-radius: 14px; padding: 24px; width: 100%; max-width: 360px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .field input, .field select, .field textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; }
+  .btn { border: none; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+  .btn-teal { background: var(--primary); color: #fff; }
+  .btn-warn { background: var(--warn); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-ghost { background: #e2e8f0; color: var(--ink); }
+  .app-shell { display: none; }
+  .topbar { background: #0f172a; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .buzz-banner { display: none; background: #dc2626; color: #fff; padding: 12px 20px; font-weight: 700; justify-content: space-between; align-items: center; }
+  .buzz-banner.hold-mode { background: var(--warn); }
+  .container { max-width: 1080px; margin: 18px auto; padding: 0 16px 40px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab-btn { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; }
+  .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .two-col { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .receipt-box { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .token-big { font-size: 28px; font-weight: 900; color: #115e59; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 7px; border-bottom: 1px solid var(--line); }
+  .pin-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 900; align-items: center; justify-content: center; }
+  .pin-modal { background: #fff; border-radius: 12px; padding: 22px; width: 100%; max-width: 340px; }
+</style>
+</head>
+<body>
+
+<div class="login-overlay" id="loginOverlay">
+  <form class="login-card" id="loginForm">
+    <h2 style="margin:0 0 12px;">Console Login</h2>
+    <div class="field"><label>User ID</label><input type="text" id="loginId" required placeholder="Admin"></div>
+    <div class="field"><label>Password</label><input type="password" id="loginPass" required placeholder="2707"></div>
+    <button type="submit" class="btn btn-primary">Login</button>
+  </form>
+</div>
+
+<div class="pin-backdrop" id="doctorPinModal">
+  <form class="pin-modal" id="doctorPinForm">
+    <h3 style="margin:0 0 10px;">Doctor PIN (1234)</h3>
+    <div class="field"><input type="password" id="docPinInput" maxlength="6" required placeholder="Enter PIN"></div>
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-teal" style="flex:1;">Unlock</button>
+      <button type="button" class="btn btn-ghost" onclick="closeDoctorPinModal()">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<div class="app-shell" id="appShell">
+  <div class="buzz-banner" id="buzzBanner">
+    <span id="buzzText">DOCTOR REQUESTING NEXT PATIENT</span>
+    <button type="button" class="btn btn-ghost" onclick="confirmPatientSent()">Patient Sent</button>
+  </div>
+
+  <header class="topbar">
+    <strong>Clinic Staff & Doctor Console</strong>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span id="syncLabel" style="font-size:12px;">Syncing...</span>
+      <button type="button" class="btn btn-ghost" onclick="logoutConsole()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="btnReceptionTab" onclick="openReceptionTab()">Receptionist</button>
+      <button type="button" class="tab-btn" id="btnDoctorTab" onclick="openDoctorTabWithPin()">Doctor</button>
+      <button type="button" class="tab-btn" id="btnSettingsTab" onclick="openSettingsTab()">Holiday & Limit</button>
+    </div>
+
+    <!-- RECEPTIONIST (WALK-IN + LIVE RECEIPT ONLY) -->
+    <section class="panel active" id="receptionTab">
+      <div class="two-col">
+        <div class="card">
+          <div class="receipt-box">
+            <div style="font-size:12px; color:#64748b;">CURRENTLY GOING IN</div>
+            <div class="token-big" id="recCurrentToken">—</div>
+            <div id="recCurrentName" style="font-weight:700;">No patient</div>
+          </div>
+          <h3 style="margin:0 0 8px;">Today's Patients</h3>
+          <table>
+            <thead><tr><th>Token</th><th>Patient</th><th>Type</th><th>Status</th></tr></thead>
+            <tbody id="queueBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Add Walk-in Patient</h3>
+          <form id="walkinForm">
+            <div class="field"><label>Patient Name</label><input type="text" id="wName" required></div>
+            <div class="field"><label>Mobile</label><input type="tel" id="wPhone" required></div>
+            <div class="field">
+              <label>Visit Type</label>
+              <select id="wType">
+                <option value="New Consultation">New Consultation</option>
+                <option value="Follow-up">Follow-up</option>
+                <option value="X-Ray & Dressing">X-Ray & Dressing</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Slot</label>
+              <select id="wSlot">
+                <option value="Morning (9:30 AM - 12:30 PM)">Morning (9:30 AM - 12:30 PM)</option>
+                <option value="Afternoon (12:30 PM - 4:30 PM)">Afternoon (12:30 PM - 4:30 PM)</option>
+                <option value="Evening (5:00 PM - 8:30 PM)">Evening (5:00 PM - 8:30 PM)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Add Walk-in Token</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOCTOR (SEND NEXT PATIENT + HOLD + LIVE RECEIPT ONLY) -->
+    <section class="panel" id="doctorTab">
+      <div class="card">
+        <div class="receipt-box">
+          <div style="font-size:12px; color:#64748b;">CURRENT PATIENT</div>
+          <div class="token-big" id="docToken">—</div>
+          <div id="docPatientInfo" style="font-weight:700;">No patient</div>
+        </div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-teal" style="flex:1; padding:16px;" onclick="doctorSendNextPatient()">Send Next Patient</button>
+          <button type="button" class="btn btn-warn" style="flex:1; padding:16px;" onclick="doctorHold()">Hold</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOLIDAY & TOKEN LIMIT -->
+    <section class="panel" id="settingsTab">
+      <div class="card" style="max-width:520px;">
+        <h3 style="margin:0 0 12px;">Holiday & Daily Limit</h3>
+        <div class="field">
+          <label><input type="checkbox" id="leaveToggle"> Mark Clinic as ON LEAVE (Holiday)</label>
+        </div>
+        <div class="field">
+          <label>Leave Message</label>
+          <textarea id="leaveMessage" rows="3"></textarea>
+        </div>
+        <div class="field">
+          <label>Max Daily Tokens</label>
+          <input type="number" id="maxTokenInput" min="1" max="500" value="30">
+        </div>
+        <button type="button" class="btn btn-danger" onclick="saveClinicSettings()">Save Settings</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwsziSLjYZbTsGcqD68sx5mkaMWVuXNHw2yAM2u83tP4rg6Fr6emXbIFbFVKq7Ifc_0/exec";
+const AUTH_KEY = "clinic_staff_auth_v1";
+const DOC_KEY = "clinic_doctor_unlocked_v1";
+let beepTimer = null;
+let state = { maxTokens: 30, clinicOnLeave: false, leaveMessage: "", nowServingToken: "", buzzActive: false, buzzMessage: "", dateKey: getTodayISTKey(), tokens: [] };
+
+function getTodayISTKey() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+function getMMDDISTKey() {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  return parts.find(p => p.type === "month").value + parts.find(p => p.type === "day").value;
+}
+
+function getTokenISTKey(t) {
+  if (!t) return "";
+  if (t.dateKey) return String(t.dateKey).trim();
+  const dmy = String(t.createdAt || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return dmy ? dmy[3] + "-" + dmy[2].padStart(2, "0") + "-" + dmy[1].padStart(2, "0") : "";
+}
+
+function filterTodayTokens(tokens) {
+  const today = getTodayISTKey();
+  return (Array.isArray(tokens) ? tokens : []).filter(t => getTokenISTKey(t) === today);
+}
+
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    osc.frequency.value = 980;
+    osc.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => osc.stop(), 300);
+  } catch (e) {}
+}
+
+function updateBeep() {
+  const shouldBeep = Boolean(state.buzzActive) && !String(state.buzzMessage || "").startsWith("HOLD:");
+  if (shouldBeep && !beepTimer) {
+    playBeep();
+    beepTimer = setInterval(playBeep, 1800);
+  } else if (!shouldBeep && beepTimer) {
+    clearInterval(beepTimer);
+    beepTimer = null;
+  }
+}
+
+document.getElementById("loginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (document.getElementById("loginId").value.trim().toLowerCase() === "admin" && document.getElementById("loginPass").value.trim() === "2707") {
+    sessionStorage.setItem(AUTH_KEY, "1");
+    showApp();
+  } else alert("Invalid login");
+});
+
+function showApp() {
+  document.getElementById("loginOverlay").style.display = "none";
+  document.getElementById("appShell").style.display = "block";
+  pullFromSheet();
+}
+
+function logoutConsole() {
+  sessionStorage.removeItem(AUTH_KEY);
+  sessionStorage.removeItem(DOC_KEY);
+  location.reload();
+}
+
+function setPanel(panelId, btnId) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById(panelId).classList.add("active");
+  document.getElementById(btnId).classList.add("active");
+}
+
+function openReceptionTab() { setPanel("receptionTab", "btnReceptionTab"); }
+function openSettingsTab() { setPanel("settingsTab", "btnSettingsTab"); }
+function openDoctorTabWithPin() {
+  if (sessionStorage.getItem(DOC_KEY) === "1") return setPanel("doctorTab", "btnDoctorTab");
+  document.getElementById("docPinInput").value = "";
+  document.getElementById("doctorPinModal").style.display = "flex";
+}
+function closeDoctorPinModal() { document.getElementById("doctorPinModal").style.display = "none"; }
+
+document.getElementById("doctorPinForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (document.getElementById("docPinInput").value.trim() === "1234") {
+    sessionStorage.setItem(DOC_KEY, "1");
+    closeDoctorPinModal();
+    setPanel("doctorTab", "btnDoctorTab");
+  } else alert("Wrong PIN");
+});
+
+async function pullFromSheet() {
+  try {
+    const res = await fetch(GAS_URL + "?action=getState&t=" + Date.now(), { method: "GET", redirect: "follow" });
+    const data = await res.json();
+    if (data && data.ok && data.state) {
+      const todayTokens = filterTodayTokens(data.state.tokens);
+      const rawServing = data.state.nowServingToken || "";
+      state = {
+        ...state,
+        maxTokens: Number(data.state.maxTokens || 30),
+        clinicOnLeave: Boolean(data.state.clinicOnLeave),
+        leaveMessage: data.state.leaveMessage || "",
+        nowServingToken: todayTokens.some(t => t.token === rawServing) ? rawServing : "",
+        buzzActive: Boolean(data.state.buzzActive),
+        buzzMessage: data.state.buzzMessage || "",
+        dateKey: getTodayISTKey(),
+        tokens: todayTokens
+      };
+      document.getElementById("leaveToggle").checked = state.clinicOnLeave;
+      document.getElementById("leaveMessage").value = state.leaveMessage;
+      document.getElementById("maxTokenInput").value = state.maxTokens;
+      document.getElementById("syncLabel").textContent = "Synced";
+      renderAll();
+    }
+  } catch (e) {
+    document.getElementById("syncLabel").textContent = "Offline";
+  }
+}
+
+async function pushToSheet() {
+  state.dateKey = getTodayISTKey();
+  await fetch(GAS_URL, {
+    method: "POST",
+    redirect: "follow",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action: "syncState", state })
+  });
+  await pullFromSheet();
+}
+
+document.getElementById("walkinForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (state.tokens.length >= Number(state.maxTokens || 30)) return alert("Daily limit reached");
+  const name = document.getElementById("wName").value.trim();
+  const phone = document.getElementById("wPhone").value.trim();
+  const visitType = document.getElementById("wType").value;
+  const slot = document.getElementById("wSlot").value;
+  const tokenCode = "OPD-" + getMMDDISTKey() + "-" + String(state.tokens.length + 1).padStart(3, "0");
+  const hasServing = Boolean(state.nowServingToken) && state.tokens.some(t => t.token === state.nowServingToken && t.status === "Serving");
+
+  state.tokens.push({ token: tokenCode, name, phone, visitType, slot, status: !hasServing ? "Serving" : "Waiting", dateKey: getTodayISTKey(), createdAt: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) });
+  if (!hasServing) state.nowServingToken = tokenCode;
+  e.target.reset();
+  renderAll();
+  await pushToSheet();
+});
+
+async function doctorSendNextPatient() {
+  const next = state.tokens.find(t => t.status === "Waiting");
+  state.buzzActive = true;
+  state.buzzMessage = "SEND NEXT PATIENT — " + (next ? next.token + " (" + next.name + ")" : "Next Patient");
+  renderAll();
+  await pushToSheet();
+}
+
+async function doctorHold() {
+  state.buzzActive = true;
+  state.buzzMessage = "HOLD: Doctor on hold";
+  renderAll();
+  await pushToSheet();
+}
+
+async function confirmPatientSent() {
+  const wasSend = !String(state.buzzMessage || "").startsWith("HOLD:");
+  state.buzzActive = false;
+  state.buzzMessage = "";
+  if (wasSend) {
+    const cur = state.tokens.find(t => t.token === state.nowServingToken);
+    if (cur) cur.status = "Completed";
+    const next = state.tokens.find(t => t.status === "Waiting");
+    if (next) { next.status = "Serving"; state.nowServingToken = next.token; }
+    else state.nowServingToken = "";
+  }
+  renderAll();
+  await pushToSheet();
+}
+
+async function saveClinicSettings() {
+  state.clinicOnLeave = document.getElementById("leaveToggle").checked;
+  state.leaveMessage = document.getElementById("leaveMessage").value.trim();
+  state.maxTokens = Math.max(1, Number(document.getElementById("maxTokenInput").value) || 30);
+  await pushToSheet();
+  alert("Saved");
+}
+
+function renderAll() {
+  const cur = state.tokens.find(t => t.token === state.nowServingToken);
+  const label = cur ? `${cur.token} — ${cur.name}` : "No active patient";
+  document.getElementById("recCurrentToken").textContent = cur ? cur.token : "—";
+  document.getElementById("recCurrentName").textContent = cur ? cur.name : "No active patient";
+  document.getElementById("docToken").textContent = cur ? cur.token : "—";
+  document.getElementById("docPatientInfo").textContent = label;
+
+  const banner = document.getElementById("buzzBanner");
+  if (state.buzzActive) {
+    banner.style.display = "flex";
+    banner.classList.toggle("hold-mode", String(state.buzzMessage || "").startsWith("HOLD:"));
+    document.getElementById("buzzText").textContent = state.buzzMessage;
+  } else banner.style.display = "none";
+  updateBeep();
+
+  document.getElementById("queueBody").innerHTML = state.tokens.length
+    ? state.tokens.map(t => `<tr><td><b>${t.token}</b></td><td>${t.name}</td><td>${t.visitType}</td><td>${t.status}</td></tr>`).join("")
+    : `<tr><td colspan="4">No tokens today</td></tr>`;
+}
+
+setInterval(() => { if (sessionStorage.getItem(AUTH_KEY) === "1") pullFromSheet(); }, 3000);
+if (sessionStorage.getItem(AUTH_KEY) === "1") showApp();
+</script>
+</body>
+</html>
